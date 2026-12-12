@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mis hábitos</title>
+  <style>
+    :root {
+      --fondo: #f4f1ea;
+      --tarjeta: #ffffff;
+      --texto: #1f2328;
+      --suave: #6b6f76;
+      --acento: #c2571a;
+      --acento-claro: #fbe9dc;
+      --borde: #e2ddd3;
+      --vacio: #ece8df;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --fondo: #15171a;
+        --tarjeta: #1f2226;
+        --texto: #eceef0;
+        --suave: #9aa0a6;
+        --acento: #f08a4b;
+        --acento-claro: #3a2618;
+        --borde: #2e3237;
+        --vacio: #2a2d32;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 24px 16px 48px;
+      background: var(--fondo);
+      color: var(--texto);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    main { max-width: 480px; margin: 0 auto; }
+    h1 { margin: 0; font-size: 1.7rem; }
+    .fecha { margin: 4px 0 20px; color: var(--suave); }
+    form { display: flex; gap: 8px; margin-bottom: 20px; }
+    form input {
+      flex: 1; min-width: 0; padding: 12px 14px; font-size: 1rem;
+      border: 1px solid var(--borde); border-radius: 12px;
+      background: var(--tarjeta); color: var(--texto); outline: none;
+    }
+    form input:focus { border-color: var(--acento); }
+    form button {
+      padding: 0 18px; border: 0; border-radius: 12px;
+      background: var(--acento); color: #fff; font-size: 1rem; font-weight: 600; cursor: pointer;
+    }
+    .habito {
+      background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 16px;
+      padding: 16px; margin-bottom: 12px;
+    }
+    .cabecera { display: flex; align-items: center; gap: 12px; }
+    .nombre { flex: 1; font-weight: 600; font-size: 1.05rem; word-break: break-word; }
+    .racha { color: var(--suave); font-size: .9rem; white-space: nowrap; }
+    .racha.activa { color: var(--acento); font-weight: 600; }
+    .borrar {
+      border: 0; background: transparent; color: var(--suave);
+      font-size: 1.2rem; cursor: pointer; padding: 4px 6px; border-radius: 8px;
+    }
+    .borrar:hover { background: var(--vacio); }
+    .semana { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 14px; }
+    .dia { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .dia span { font-size: .75rem; color: var(--suave); }
+    .dia button {
+      width: 100%; max-width: 44px; aspect-ratio: 1; border-radius: 50%;
+      border: 2px solid transparent; background: var(--vacio); cursor: pointer;
+      color: #fff; font-size: 1rem;
+    }
+    .dia button.hecho { background: var(--acento); }
+    .dia button.hoy { border-color: var(--acento); }
+    .vacio { text-align: center; color: var(--suave); padding: 32px 8px; }
+    details {
+      margin-top: 24px; padding: 14px 16px; border-radius: 12px;
+      background: var(--acento-claro); font-size: .95rem; line-height: 1.5;
+    }
+    summary { cursor: pointer; font-weight: 600; }
+    footer { margin-top: 20px; text-align: center; color: var(--suave); font-size: .85rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Mis hábitos</h1>
+    <p class="fecha" id="fecha"></p>
+
+    <form id="formulario">
+      <input id="nuevo" type="text" maxlength="60" placeholder="Nuevo hábito, por ejemplo: Leer 10 minutos" required>
+      <button type="submit">Agregar</button>
+    </form>
+
+    <section id="lista"></section>
+
+    <details>
+      <summary>¿Dónde se guardan mis datos?</summary>
+      <p>En <b>este navegador</b>, con algo llamado <code>localStorage</code>. No hay servidor ni base de datos: nadie más los ve.</p>
+      <p>Por eso, si abres la app en tu cel verás la lista vacía, y si borras los datos del navegador se pierden. En el proyecto 4 lo resolveremos con una base de datos.</p>
+    </details>
+
+    <footer>Proyecto 2 · Datos en el navegador · Publicado en Netlify</footer>
+  </main>
+
+  <script>
+    // Nombre del "cajón" donde guardamos todo en el navegador.
+    const CLAVE = 'mis-habitos-v1';
+    const DIAS = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
+
+    // Fecha local en formato AAAA-MM-DD (sin usar la hora UTC, que en Centroamérica cambia de día a las 6 p. m.).
+    function clave(fecha) {
+      const a = fecha.getFullYear();
+      const m = String(fecha.getMonth() + 1).padStart(2, '0');
+      const d = String(fecha.getDate()).padStart(2, '0');
+      return `${a}-${m}-${d}`;
+    }
+    function haceDias(n) {
+      const f = new Date();
+      f.setDate(f.getDate() - n);
+      return f;
+    }
+
+    // Leer y guardar en localStorage. Solo guarda texto, por eso usamos JSON.
+    function cargar() {
+      try { return JSON.parse(localStorage.getItem(CLAVE)) || []; }
+      catch { return []; }
+    }
+    function guardar() {
+      localStorage.setItem(CLAVE, JSON.stringify(habitos));
+    }
+
+    let habitos = cargar();
+
+    // Racha: cuántos días seguidos lo cumpliste, contando hasta hoy (o hasta ayer si hoy aún no).
+    function racha(h) {
+      const hechos = new Set(h.hechos);
+      let n = 0;
+      let i = hechos.has(clave(new Date())) ? 0 : 1;
+      while (hechos.has(clave(haceDias(i)))) { n++; i++; }
+      return n;
+    }
+
+    function alternar(id, dia) {
+      const h = habitos.find(x => x.id === id);
+      h.hechos = h.hechos.includes(dia) ? h.hechos.filter(d => d !== dia) : [...h.hechos, dia];
+      guardar();
+      dibujar();
+    }
+
+    function borrar(id) {
+      const h = habitos.find(x => x.id === id);
+      if (!confirm(`¿Borrar "${h.nombre}" y todo su historial?`)) return;
+      habitos = habitos.filter(x => x.id !== id);
+      guardar();
+      dibujar();
+    }
+
+    function dibujar() {
+      const lista = document.getElementById('lista');
+      lista.innerHTML = '';
+      if (habitos.length === 0) {
+        lista.innerHTML = '<p class="vacio">Todavía no tienes hábitos. Agrega el primero arriba.</p>';
+        return;
+      }
+      const hoy = clave(new Date());
+      for (const h of habitos) {
+        const n = racha(h);
+        const tarjeta = document.createElement('article');
+        tarjeta.className = 'habito';
+
+        const cab = document.createElement('div');
+        cab.className = 'cabecera';
+        const nombre = document.createElement('div');
+        nombre.className = 'nombre';
+        nombre.textContent = h.nombre;   // textContent evita que un nombre con código rompa la página
+        const r = document.createElement('div');
+        r.className = 'racha' + (n > 0 ? ' activa' : '');
+        r.textContent = n > 0 ? `🔥 ${n} ${n === 1 ? 'día' : 'días'}` : 'Sin racha';
+        const b = document.createElement('button');
+        b.className = 'borrar';
+        b.title = 'Borrar hábito';
+        b.setAttribute('aria-label', `Borrar ${h.nombre}`);
+        b.textContent = '✕';
+        b.onclick = () => borrar(h.id);
+        cab.append(nombre, r, b);
+
+        const semana = document.createElement('div');
+        semana.className = 'semana';
+        for (let i = 6; i >= 0; i--) {
+          const f = haceDias(i);
+          const dia = clave(f);
+          const hecho = h.hechos.includes(dia);
+          const celda = document.createElement('div');
+          celda.className = 'dia';
+          const etiqueta = document.createElement('span');
+          etiqueta.textContent = i === 0 ? 'Hoy' : DIAS[f.getDay()];
+          const boton = document.createElement('button');
+          boton.className = (hecho ? 'hecho' : '') + (dia === hoy ? ' hoy' : '');
+          boton.textContent = hecho ? '✓' : '';
+          boton.setAttribute('aria-label', `${h.nombre}, ${dia}: ${hecho ? 'hecho' : 'pendiente'}`);
+          boton.onclick = () => alternar(h.id, dia);
+          celda.append(etiqueta, boton);
+          semana.append(celda);
+        }
+
+        tarjeta.append(cab, semana);
+        lista.append(tarjeta);
+      }
+    }
+
+    document.getElementById('formulario').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const campo = document.getElementById('nuevo');
+      const nombre = campo.value.trim();
+      if (!nombre) return;
+      habitos.push({ id: Date.now().toString(36), nombre, hechos: [] });
+      guardar();
+      campo.value = '';
+      dibujar();
+    });
+
+    document.getElementById('fecha').textContent = new Date().toLocaleDateString('es', {
+      weekday: 'long', day: 'numeric', month: 'long'
+    });
+    dibujar();
+  </script>
+</body>
+</html>
